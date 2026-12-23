@@ -9,6 +9,8 @@ retrieved for each question. It does not measure answer quality, which is
 what the headline LoCoMo scores from hosted memory products measure with an
 LLM judge, so these numbers are not comparable to those scores.
 
+![LoCoMo retrieval benchmark chart: agent-memory-mini hit@10 0.8066 and p50 latency 16.8 ms, ahead of Mem0, Zep Graphiti and Letta in the same test](benchmark-chart.png)
+
 ## Method
 
 - Dataset: `locomo10.json`, 10 conversations, sha256
