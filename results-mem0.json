@@ -1,0 +1,56 @@
+{
+  "benchmark": "LoCoMo retrieval (locomo10), categories 1-4, gold evidence turns",
+  "created_by": "Umesh Tharuka Malaviarachchi at Xylos Labs",
+  "dataset_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "conversations": 10,
+  "turns_ingested": 5882,
+  "questions": 1536,
+  "system": "mem0-oss-fastembed-infer-false",
+  "mem0ai_version": "2.2.1",
+  "config": {
+    "embedder": "fastembed BAAI/bge-small-en-v1.5 (local ONNX, no API key)",
+    "vector_store": "qdrant local disk, fresh store per conversation",
+    "infer": false,
+    "llm": "none called (ollama provider named for init only)",
+    "search": "top_k=10, threshold=0.0, hybrid semantic + BM25 + entity boosts",
+    "ingest_text": "[session date] Speaker: turn text, one memory per turn"
+  },
+  "ingest_seconds_total": 1406.6,
+  "store_bytes_total_all_conversations": 31001042,
+  "store_bytes_per_turn": 5270.5,
+  "metrics": {
+    "questions": 1536,
+    "hit@1": 0.3763,
+    "evidence_recall@1": 0.3289,
+    "hit@5": 0.6504,
+    "evidence_recall@5": 0.5825,
+    "hit@10": 0.7331,
+    "evidence_recall@10": 0.6632,
+    "mrr@10": 0.492,
+    "latency_ms_mean": 140.81,
+    "latency_ms_p50": 115.88,
+    "latency_ms_p95": 200.54,
+    "by_category": {
+      "1": {
+        "questions": 282,
+        "hit@5": 0.5993,
+        "hit@10": 0.7021
+      },
+      "2": {
+        "questions": 321,
+        "hit@5": 0.7259,
+        "hit@10": 0.785
+      },
+      "3": {
+        "questions": 92,
+        "hit@5": 0.3913,
+        "hit@10": 0.5109
+      },
+      "4": {
+        "questions": 841,
+        "hit@5": 0.6671,
+        "hit@10": 0.7479
+      }
+    }
+  }
+}

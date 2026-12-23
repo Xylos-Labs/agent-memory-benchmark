@@ -59,16 +59,57 @@ Reading the results honestly:
 - Multi-hop (category 1) and open-domain (category 3) retrieval are hard
   for every system here. That is expected without embeddings or an LLM.
 
-## Competitors
+## Mem0 comparison (2026-12-23, same machine, same test)
 
-No competitor numbers are claimed here. Mem0, Zep, Letta and similar systems
-were not run: their standard setups need an LLM and embedder (paid API key
-or local models, neither available in this run), and their published LoCoMo
-scores are LLM-judged answer accuracy, not retrieval hit rate, so copying
-them into this table would be misleading. The fair next step is a local
-Mem0 run with local models, or an answer-accuracy run with the same judge
-for every system. LongMemEval retrieval (session and turn recall labels)
-is also feasible without a key and is the natural second dataset.
+Mem0 OSS (mem0ai 2.2.1) was run in this same benchmark, fully local, no
+API key: fastembed embedder with BAAI/bge-small-en-v1.5 (the same embedding
+model agent-memory-mini uses), qdrant vector store on local disk, fresh
+store per conversation, `mem0ai[nlp]` installed so its lemmatization and
+entity extraction work as intended. agent-memory-mini 0.10.0 hybrid recall
+with embeddings was rerun the same day with the same protocol and
+reproduced hit@10 0.7194 exactly. Full numbers are in `results-mem0.json`
+and `results-hybrid.json`; code is `mem0_benchmark.py` and
+`hybrid_benchmark.py`.
+
+Important limitation: Mem0 was run with `infer=False`, so each dialogue
+turn is stored raw and no LLM is called. That is not Mem0's default mode.
+With the default `infer=True` an LLM extracts facts before storage, which
+needs an LLM (paid API key or a local model) and changes what is stored,
+so gold evidence turns could not be matched one to one. This comparison
+therefore covers the retrieval layer only, not Mem0's full pipeline, and
+not answer accuracy. Mem0 search itself is hybrid: semantic score plus
+BM25 keyword score plus entity boosts. Search used top_k=10 and
+threshold=0.0 so a full top 10 ranking is always returned, matching the
+other systems here.
+
+| System | hit@1 | hit@5 | hit@10 | evidence recall@10 | MRR@10 | mean latency | p50 latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mem0 OSS, fastembed, infer=False | 0.3763 | 0.6504 | 0.7331 | 0.6632 | 0.4920 | 140.8 ms | 115.9 ms |
+| agent-memory-mini 0.10.0 hybrid + embeddings | 0.3581 | 0.6296 | 0.7194 | 0.6467 | 0.4756 | 31.8 ms | 11.8 ms |
+
+Ingest for 5,882 turns, including embedding every turn: Mem0 1,406.6 s,
+agent-memory-mini 187.1 s. Store size per turn: Mem0 5,270.5 bytes,
+agent-memory-mini 2,537.9 bytes (JSONL plus index and embedding caches).
+
+Reading this honestly:
+
+- Mem0's retrieval layer is ahead on quality in this test: hit@10 0.7331
+  vs 0.7194, which is about 21 more questions out of 1,536 with a gold
+  evidence turn in the top 10. It also leads on hit@1, hit@5, evidence
+  recall@10 and MRR@10. Per category hit@10, Mem0 leads on multi-hop
+  (0.7021 vs 0.6418), temporal (0.7850 vs 0.7757) and open-domain
+  (0.5109 vs 0.4348); agent-memory-mini leads on single-hop
+  (0.7551 vs 0.7479).
+- agent-memory-mini is much faster and lighter in this run: mean search
+  latency 31.8 ms vs 140.8 ms, p50 11.8 ms vs 115.9 ms, ingest about 7.5x
+  faster, store about half the size per turn, and the core install stays
+  dependency-free with embeddings as an optional extra.
+- Neither number says anything about answer accuracy, which is what
+  Mem0's published LoCoMo scores measure with an LLM judge. The fair next
+  steps are a Mem0 `infer=True` run with a local LLM and an
+  answer-accuracy run with the same judge for every system. Zep and Letta
+  were not run. LongMemEval retrieval is also feasible without a key and
+  is the natural second dataset.
 
 ## Reproduce
 
@@ -81,3 +122,13 @@ curl -fsSL https://raw.githubusercontent.com/snap-research/locomo/main/data/loco
 
 Full run took about 5 minutes on this machine, mostly agent-memory-mini
 store rescans.
+
+Mem0 and hybrid comparison runs (embedding model downloads once, then
+offline; Mem0 ingest took about 23 minutes on this machine):
+
+```bash
+python3 -m venv .venv-mem0
+.venv-mem0/bin/pip install "mem0ai[nlp]" fastembed ollama "agent-memory-mini[embeddings]==0.10.0"
+.venv-mem0/bin/python mem0_benchmark.py
+.venv-mem0/bin/python hybrid_benchmark.py
+```
