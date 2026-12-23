@@ -107,9 +107,92 @@ Reading this honestly:
 - Neither number says anything about answer accuracy, which is what
   Mem0's published LoCoMo scores measure with an LLM judge. The fair next
   steps are a Mem0 `infer=True` run with a local LLM and an
-  answer-accuracy run with the same judge for every system. Zep and Letta
-  were not run. LongMemEval retrieval is also feasible without a key and
-  is the natural second dataset.
+  answer-accuracy run with the same judge for every system. Zep Graphiti
+  and Letta retrieval layers were run afterwards, see below. LongMemEval
+  retrieval is also feasible without a key and is the natural second
+  dataset.
+
+## Zep Graphiti and Letta comparison (2026-12-23, same machine, same test)
+
+Both were run in this same benchmark, fully local, no API key, same
+1,536 questions, same ingest text, same embedding model
+(BAAI/bge-small-en-v1.5 via fastembed). Full numbers are in
+`results-graphiti.json`, `results-graphiti-cosine.json` and
+`results-letta.json`; code is `graphiti_benchmark.py` and
+`letta_benchmark.py`.
+
+Important limitations, same spirit as the Mem0 run:
+
+- Graphiti (graphiti-core 1.0.1, the open-source engine behind Zep) was
+  run with its LLM extraction pipeline bypassed. Normally `add_episode`
+  calls an LLM to extract entities and fact edges; that needs an LLM
+  (paid API key or a local model) and extracted facts would not match
+  gold evidence turns one to one. Here each turn was inserted directly
+  as one fact edge with the same ingest text, on the embedded Relate
+  graph driver (fresh store per conversation, no Neo4j or FalkorDB
+  server), with a dummy LLM client that raises if called. This compares
+  Graphiti's retrieval layer only, not the Zep product, its extraction
+  quality, or answer accuracy. Production Zep runs its own graph engine,
+  so the embedded Relate driver may not match its search behaviour.
+- Letta 0.16.8 (the last pip release with the self-hosted server; the
+  current letta package is a terminal client and the V1 API server is
+  retired) was run as a local server backed by embedded PostgreSQL 16
+  with pgvector. Embeddings came from a small local OpenAI-compatible
+  endpoint serving the same fastembed model, presented to Letta as an
+  Ollama provider; a dummy chat model was listed only so agents could be
+  created and was never called. Each turn is one archival passage in a
+  per-conversation agent, searched with Letta's archival-memory search
+  endpoint (semantic search, top_k 10), the same code path as the agent
+  archival_memory_search tool. This tests Letta's archival retrieval
+  layer only, not its agent loop, core memory self-editing, or answer
+  accuracy.
+
+| System | hit@1 | hit@5 | hit@10 | evidence recall@10 | MRR@10 | mean latency | p50 latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| agent-memory-mini main, hybrid + embeddings (quality PR #320) | 0.3945 | 0.7148 | 0.8066 | 0.7324 | 0.5289 | - | 16.8 ms |
+| Mem0 OSS, fastembed, infer=False | 0.3763 | 0.6504 | 0.7331 | 0.6632 | 0.4920 | 140.8 ms | 115.9 ms |
+| agent-memory-mini 0.10.0 hybrid + embeddings | 0.3581 | 0.6296 | 0.7194 | 0.6467 | 0.4756 | 31.8 ms | 11.8 ms |
+| Zep Graphiti, cosine similarity only | 0.3047 | 0.5579 | 0.6621 | 0.5919 | 0.4141 | 171.0 ms | 181.8 ms |
+| Zep Graphiti, default hybrid BM25 + cosine, RRF | 0.0664 | 0.4701 | 0.5892 | 0.5238 | 0.2537 | 347.4 ms | 330.3 ms |
+| Letta archival memory, semantic search | 0.3047 | 0.5579 | 0.6621 | 0.5919 | 0.4141 | 470.7 ms | 421.6 ms |
+
+Ingest for 5,882 turns: Graphiti hybrid 264.7 s, Graphiti cosine-only
+213.3 s (both include embedding every turn; the difference is search
+config only, ingest paths are the same code), Letta 2,937.8 s (one HTTP
+insert per turn through the REST API). Store size per turn: Graphiti
+17,915 bytes. Letta store size is not reported per turn because the
+measured database directory is dominated by embedded PostgreSQL base
+files (about 102 MB for the final three conversations), so a per-turn
+figure would not be comparable.
+
+Reading this honestly:
+
+- In this retrieval-layer test agent-memory-mini on main leads every
+  system actually run: hit@10 0.8066 vs Mem0 0.7331, Graphiti cosine
+  0.6621, Graphiti default hybrid 0.5892 and Letta 0.6621. That is
+  a lead on this dataset, metric and setup only. It is not a world
+  number 1 claim: none of these runs used the competitors' full
+  pipelines (LLM extraction for Mem0 and Graphiti, the agent loop for
+  Letta), and none measured answer accuracy, which is what the
+  competitors' published LoCoMo scores measure with an LLM judge.
+- Graphiti's default hybrid search scored far below its cosine-only
+  search here, driven by very weak BM25 results on the embedded Relate
+  driver (on the first conversation BM25 alone reached hit@10 0.1067
+  while cosine alone reached 0.7200). That looks like a driver or
+  fulltext-index limitation of this embedded setup rather than a fair
+  picture of Zep's production search, so the cosine-only row is the
+  more meaningful Graphiti retrieval number from this run, and a rerun
+  on Neo4j or FalkorDB would be needed to judge its hybrid search.
+- Letta archival search and Graphiti cosine-only search returned
+  identical quality numbers (hit@10 0.6621, same per-category scores).
+  That is expected: both are exact cosine ranking over the same
+  embedding model and the same ingest text, so they return the same
+  top 10. Letta was slower here (p50 421.6 ms vs 181.8 ms) because
+  search goes through its REST API and PostgreSQL, and its ingest was
+  by far the slowest (2,937.8 s, one HTTP insert per turn).
+- The fair next steps are unchanged: full-pipeline runs with a local
+  LLM (Mem0 infer=True, Graphiti add_episode extraction) and an
+  answer-accuracy run with the same judge for every system.
 
 ## Reproduce
 
@@ -132,3 +215,28 @@ python3 -m venv .venv-mem0
 .venv-mem0/bin/python mem0_benchmark.py
 .venv-mem0/bin/python hybrid_benchmark.py
 ```
+
+Graphiti and Letta comparison runs (embedding model downloads once, then
+offline; Graphiti took about 14 minutes per search config and Letta
+ingest is one HTTP insert per turn, so it is slow):
+
+```bash
+python3 -m venv .venv-graphiti
+.venv-graphiti/bin/pip install "graphiti-core[relate]" fastembed "agent-memory-mini==0.10.0"
+.venv-graphiti/bin/python graphiti_benchmark.py
+.venv-graphiti/bin/python graphiti_benchmark.py --methods cosine_similarity \
+  --out results-graphiti-cosine.json \
+  --checkpoint ~/graphiti-bench-work/checkpoint-cosine.json
+
+python3 -m venv .venv-letta
+.venv-letta/bin/pip install "letta==0.16.8" "mcp[cli]==1.27.1" \
+  "fastmcp==3.2.4" "pydantic==2.12.5" asyncpg pgvector pg8000 pgserver \
+  fastembed "agent-memory-mini==0.10.0" requests
+.venv-letta/bin/python letta_benchmark.py
+```
+
+The Letta pins matter: letta 0.16.8 has loose dependency bounds and
+current mcp, fastmcp and pydantic releases break its server imports.
+The script starts an embedded PostgreSQL with pgvector, creates the
+schema from the ORM metadata (the pip package ships no migrations), and
+serves embeddings locally, so no API key and no Docker are needed.

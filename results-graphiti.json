@@ -1,0 +1,54 @@
+{
+  "benchmark": "LoCoMo retrieval (locomo10), categories 1-4, gold evidence turns",
+  "created_by": "Umesh Tharuka Malaviarachchi at Xylos Labs",
+  "dataset_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "conversations": 10,
+  "turns_ingested": 5882,
+  "questions": 1536,
+  "system": "zep-graphiti-retrieval-layer",
+  "config": {
+    "graphiti_core_version": "1.0.1",
+    "driver": "embedded Relate, fresh store per conversation",
+    "embedder": "fastembed BAAI/bge-small-en-v1.5 (local ONNX, no API key)",
+    "ingest": "LLM extraction bypassed: one fact edge per turn with fact text [session date] Speaker: turn, bulk write path, dummy LLM that raises if called",
+    "search": "Graphiti hybrid edge search, BM25 + cosine similarity, reciprocal rank fusion, limit 10, sim_min_score 0.0"
+  },
+  "ingest_seconds_total": 264.72,
+  "store_bytes_total_all_conversations": 105376030,
+  "store_bytes_per_turn": 17915.0,
+  "metrics": {
+    "questions": 1536,
+    "hit@1": 0.0664,
+    "evidence_recall@1": 0.0521,
+    "hit@5": 0.4701,
+    "evidence_recall@5": 0.414,
+    "hit@10": 0.5892,
+    "evidence_recall@10": 0.5238,
+    "mrr@10": 0.2537,
+    "latency_ms_mean": 347.36,
+    "latency_ms_p50": 330.29,
+    "latency_ms_p95": 517.2,
+    "by_category": {
+      "1": {
+        "questions": 282,
+        "hit@5": 0.3865,
+        "hit@10": 0.5567
+      },
+      "2": {
+        "questions": 321,
+        "hit@5": 0.5701,
+        "hit@10": 0.648
+      },
+      "3": {
+        "questions": 92,
+        "hit@5": 0.3261,
+        "hit@10": 0.413
+      },
+      "4": {
+        "questions": 841,
+        "hit@5": 0.4756,
+        "hit@10": 0.5969
+      }
+    }
+  }
+}
