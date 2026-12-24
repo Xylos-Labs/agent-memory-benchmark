@@ -252,3 +252,131 @@ current mcp, fastmcp and pydantic releases break its server imports.
 The script starts an embedded PostgreSQL with pgvector, creates the
 schema from the ORM metadata (the pip package ships no migrations), and
 serves embeddings locally, so no API key and no Docker are needed.
+
+## Full-pipeline answer sample (2026-12-23, same judge, local LLM)
+
+A small end-to-end answer run, not just retrieval: the first 6 sessions
+of conv-26 (108 turns), 30 questions whose gold evidence lies inside
+those sessions, stratified across categories 1 to 4 (seed 42). Both
+systems ingest the same 108 turns and return their top 10 memories. The
+same local LLM (Ollama qwen2.5:1.5b, CPU, temperature 0, no API key)
+answers from each system's memories with the same prompt, and the same
+LLM judges each answer against the gold answer. Code:
+`answer_benchmark.py`, full rows in `results-answer-sample.json`.
+
+- agent-memory-mini (main, hybrid recall with embeddings, raw turns, no
+  ingest LLM): ingest 6.2 seconds.
+- Mem0 OSS 2.2.1 with infer=True (its default full pipeline): turns added
+  in chunks of 5, max_tokens 800, ingest 2,617 seconds (about 44
+  minutes) and only 21 facts stored from 108 turns. 15 of 25 chunks
+  stored nothing, 5 with extraction JSON parse errors in the log. A
+  whole-session add in a smoke test took 326 seconds, generated 2,000
+  tokens, failed to parse and stored nothing.
+
+| System | judge accuracy | correct | mean token F1 |
+| --- | ---: | ---: | ---: |
+| agent-memory-mini | 0.4667 | 14/30 | 0.3645 |
+| Mem0 infer=True, local 1.5B | 0.1000 | 3/30 | 0.1270 |
+
+Read this honestly. This does not show agent-memory-mini beats Mem0's
+full pipeline in general, and it is not a world ranking. Mem0's pipeline
+is built around a capable extraction LLM; with a 1.5B local model its
+extraction mostly failed or stored very little, so it answered from a
+nearly empty store. With a stronger LLM (paid API or a bigger local
+model) Mem0 extraction would store far more and its answers would very
+likely improve a lot. What this sample does show is the local-first
+difference: agent-memory-mini needs no LLM at ingest, ingested in 6
+seconds instead of 44 minutes, and still answered 14 of 30 correctly
+with the same small answer and judge model. The sample is only 30
+questions from one conversation, so the confidence interval is very
+wide. A full 1,536-question run was not feasible locally: at the
+measured Mem0 extraction rate, extraction alone for 5,882 turns would
+take well over a day on this machine, before answering and judging.
+
+### Bigger local model rerun (2026-12-24, qwen2.5:3b)
+
+Same 30-question sample, same prompts, same judge setup, with the local
+model doubled to qwen2.5:3b (Q4_K_M, 1.9 GB; chosen because this
+machine has 7.8 GB RAM, so a 7B model plus Mem0 and the embedder was
+not feasible). Full rows in `results-answer-sample-3b.json`.
+
+- Mem0 extraction improved a lot: 58 facts stored from 108 turns (was
+  21 with the 1.5B model) and zero extraction JSON parse errors (was
+  5). Ingest took 3,210 seconds (about 54 minutes).
+  agent-memory-mini ingest took 37 seconds including embedding warm-up.
+- But judge accuracy collapsed for both systems to 1/30 (0.0333). The
+  3B judge graded almost every answer WRONG, including answers that
+  plainly contain the gold answer (for example gold "Adoption
+  agencies", predicted "Caroline researched adoption agencies.", judged
+  WRONG). The 1.5B judge had marked 14/30 and 3/30 correct on the same
+  questions. Judge strictness, not memory quality, dominates this
+  number, so this run cannot rank the two systems.
+- The deterministic token F1, which does not depend on the judge, still
+  separates them: agent-memory-mini 0.2577, Mem0 0.0842. Both are lower
+  than with the 1.5B answer model (0.3645 and 0.1270), because the 3B
+  model answered more verbosely and less exactly.
+
+Honest reading: a bigger local model fixed Mem0 extraction but broke
+the judge, so the same-judge answer benchmark still needs a capable
+judge (a stronger local model than this machine can run, or an API
+key) before it can rank systems. No world number 1 claim follows from
+either run.
+
+## Token savings: full history vs recall top-k (2026-12-24)
+
+How much context does an agent send to an LLM per question, with and
+without memory? Same LoCoMo setup as above: 10 conversations, 5,882
+turns, 1,536 questions (categories 1 to 4). For each question the
+context is either the full conversation history (every turn, formatted
+exactly as ingested) or only the top-k memories from agent-memory-mini
+0.11.0 hybrid recall with local embeddings. Tokens counted with
+tiktoken cl100k_base, a disclosed approximation: other tokenizers
+differ by a few percent, but the ratio barely moves. The question text
+and any fixed prompt template are excluded from both sides because
+they are identical either way. Code: `token_benchmark.py`, full
+numbers in `results-token.json`.
+
+| Context per question | mean tokens | median | p95 | total over 1,536 questions | reduction vs full history | hit@k | evidence recall@k |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full history (no memory) | 28,730 | 30,622 | 33,056 | 44,129,578 | - | 1.0000 by construction | 1.0000 |
+| Recall top 5 | 272 | 270 | 359 | 417,414 | 99.05% (105.7x smaller) | 0.7148 | 0.6428 |
+| Recall top 10 | 535 | 537 | 668 | 821,413 | 98.14% (53.7x smaller) | 0.8066 | 0.7324 |
+| Recall top 20 | 1,053 | 1,058 | 1,267 | 1,618,012 | 96.33% (27.3x smaller) | 0.8646 | 0.8004 |
+| Oracle: gold evidence only | 95 | 71 | 248 | 145,129 | 99.67% | 1.0000 | 1.0000 |
+
+Reading this honestly:
+
+- This is a context size measurement, not a bill saving claim. Real
+  cost also depends on prompt caching (a repeated full history is
+  exactly what caches discount), prompt design, output tokens and
+  provider pricing. No percentage bill reduction follows from this
+  table alone.
+- Answer quality is not measured here. The trade-off is visible in
+  hit@k: at top 10 the context is 53.7x smaller and still contains at
+  least one gold evidence turn for 80.66% of questions; the other
+  19.34% would need a wider recall, a follow-up search, or would be
+  answered without that evidence. Full history always contains the
+  evidence, at 28,730 tokens a question.
+- Full history is the naive no-memory baseline. An agent that
+  summarises or slides a window over history would send less than full
+  history and more than recall top-k, so the honest comparison for
+  such an agent is smaller than 53.7x.
+- LoCoMo conversations are long (369 to 689 turns, 17,272 to 33,056
+  tokens of history). Shorter histories shrink the ratio; the saving
+  grows with history length because recall top-k stays roughly flat.
+- The oracle row is a lower bound no retriever can beat on size: only
+  the gold evidence turns. 9 of 1,536 questions cite evidence ids not
+  present in the turns, so the oracle mean is a slight underestimate.
+- Ingest and embedding run locally, so the recall side adds no LLM
+  tokens at write time in this setup. Extraction-based memory systems
+  would add ingest tokens that this table does not count for anyone.
+
+Reproduce:
+
+```bash
+python3 -m venv .venv-token
+.venv-token/bin/pip install "agent-memory-mini[embeddings]==0.11.0" tiktoken
+.venv-token/bin/python token_benchmark.py
+```
+
+Created by Umesh Tharuka Malaviarachchi at Histic and Xylos Labs.

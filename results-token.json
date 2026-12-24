@@ -1,0 +1,140 @@
+{
+  "benchmark": "LoCoMo context tokens, full history vs recall top-k (locomo10, categories 1-4)",
+  "created_by": "Umesh Tharuka Malaviarachchi at Xylos Labs",
+  "dataset_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "conversations": 10,
+  "turns_ingested": 5882,
+  "questions": 1536,
+  "system": "agent-memory-mini 0.11.0 hybrid recall with embeddings (fastembed BAAI/bge-small-en-v1.5, local, no API key)",
+  "tokenizer": "tiktoken cl100k_base (approximation; other tokenizers differ by a few percent)",
+  "method": {
+    "full_history": "all turns of the conversation per question, '[session date] Speaker: text' one per line",
+    "recall_top_k": "top-k hybrid recall memories per question, one per line, k in 5/10/20 from one limit=20 recall",
+    "excluded_both_sides": "the question text and any fixed prompt template (identical either way); output tokens not measured",
+    "oracle": "gold evidence turns only, a lower bound no retriever can beat on size"
+  },
+  "ingest_seconds_total": 280.7,
+  "per_conversation": [
+    {
+      "sample_id": "conv-26",
+      "turns": 419,
+      "questions": 150,
+      "full_history_tokens": 21693
+    },
+    {
+      "sample_id": "conv-30",
+      "turns": 369,
+      "questions": 81,
+      "full_history_tokens": 17272
+    },
+    {
+      "sample_id": "conv-41",
+      "turns": 663,
+      "questions": 152,
+      "full_history_tokens": 32819
+    },
+    {
+      "sample_id": "conv-42",
+      "turns": 629,
+      "questions": 199,
+      "full_history_tokens": 28598
+    },
+    {
+      "sample_id": "conv-43",
+      "turns": 680,
+      "questions": 178,
+      "full_history_tokens": 33056
+    },
+    {
+      "sample_id": "conv-44",
+      "turns": 675,
+      "questions": 123,
+      "full_history_tokens": 32210
+    },
+    {
+      "sample_id": "conv-47",
+      "turns": 689,
+      "questions": 150,
+      "full_history_tokens": 31241
+    },
+    {
+      "sample_id": "conv-48",
+      "turns": 681,
+      "questions": 191,
+      "full_history_tokens": 30622
+    },
+    {
+      "sample_id": "conv-49",
+      "turns": 509,
+      "questions": 156,
+      "full_history_tokens": 24254
+    },
+    {
+      "sample_id": "conv-50",
+      "turns": 568,
+      "questions": 156,
+      "full_history_tokens": 29697
+    }
+  ],
+  "context_tokens_per_question": {
+    "full_history": {
+      "mean": 28730.2,
+      "median": 30622.0,
+      "p95": 33056,
+      "min": 17272,
+      "max": 33056,
+      "total": 44129578
+    },
+    "recall_top_5": {
+      "mean": 271.8,
+      "median": 270.0,
+      "p95": 359,
+      "min": 143,
+      "max": 449,
+      "total": 417414,
+      "reduction_vs_full_pct": 99.05,
+      "full_to_recall_ratio": 105.7,
+      "hit_at_k": 0.7148,
+      "evidence_recall_at_k": 0.6428
+    },
+    "recall_top_10": {
+      "mean": 534.8,
+      "median": 537.0,
+      "p95": 668,
+      "min": 307,
+      "max": 813,
+      "total": 821413,
+      "reduction_vs_full_pct": 98.14,
+      "full_to_recall_ratio": 53.7,
+      "hit_at_k": 0.8066,
+      "evidence_recall_at_k": 0.7324
+    },
+    "recall_top_20": {
+      "mean": 1053.4,
+      "median": 1058.0,
+      "p95": 1267,
+      "min": 614,
+      "max": 1464,
+      "total": 1618012,
+      "reduction_vs_full_pct": 96.33,
+      "full_to_recall_ratio": 27.3,
+      "hit_at_k": 0.8646,
+      "evidence_recall_at_k": 0.8004
+    },
+    "oracle_evidence_only": {
+      "mean": 94.5,
+      "median": 71.0,
+      "p95": 248,
+      "min": 0,
+      "max": 1187,
+      "total": 145129,
+      "reduction_vs_full_pct": 99.67
+    }
+  },
+  "caveats": [
+    "Context size only. Answer quality is not measured here; hit@k and evidence recall@k show how often gold evidence survives the cut.",
+    "Not a bill saving claim: real cost also depends on prompt caching, prompt design, output tokens and provider pricing.",
+    "Full history is the naive no-memory baseline. A summarising or sliding-window agent would send less than full history and more than recall top-k.",
+    "LoCoMo conversations are long (about 590 turns each); shorter histories shrink the ratio."
+  ]
+}
